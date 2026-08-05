@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="af">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Astra Musica - Beoordeling</title>
+  <link rel="stylesheet" href="/css/style.css">
+  
+  <!-- Firebase Client SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  
+  <!-- SheetJS for Excel Export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- ================= LOGIN SCREEN ================= -->
+  <div id="login-view" class="view active">
+    <div class="login-card">
+      <div class="logo">🎵 Astra Musica</div>
+      <h2>Beoordelaar Login</h2>
+      <p class="subtitle">Afrikaans AI Musiek Gemeenskap</p>
+      
+      <form id="login-form">
+        <div class="form-group">
+          <label>Naam</label>
+          <input type="text" id="login-name" placeholder="Jou naam" required autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label>Wagwoord</label>
+          <input type="password" id="login-password" placeholder="Jou wagwoord" required>
+        </div>
+        <button type="submit" class="btn btn-gold btn-large">Teken In</button>
+      </form>
+      <p id="login-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APPLICATION ================= -->
+  <div id="app-view" class="view hidden">
+    
+    <!-- Top Navigation -->
+    <header class="app-header">
+      <div class="brand">🎵 Astra Musica</div>
+      <nav class="main-nav" id="main-nav">
+        <button class="nav-btn active" data-tab="top20" onclick="switchTab('top20')">Week se Top 20</button>
+        <button class="nav-btn" data-tab="challenges" onclick="switchTab('challenges')">Uitdagings</button>
+        <button class="nav-btn hidden" id="admin-nav-btn" data-tab="admin" onclick="switchTab('admin')">Admin Paneel</button>
+      </nav>
+      <div class="user-bar">
+        <span id="user-name">Beoordelaar</span>
+        <span id="user-role" class="role-badge">Judge</span>
+        <button class="btn btn-small btn-outline" onclick="logout()">Teken Uit</button>
+      </div>
+    </header>
+
+    <!-- Judge View -->
+    <main id="judge-view" class="tab-content active">
+      <div class="songs-grid" id="songs-container">
+        <div class="loading">Laai liedjies...</div>
+      </div>
+    </main>
+
+    <!-- Admin View -->
+    <main id="admin-view" class="tab-content hidden">
+      
+      <!-- Admin Stats -->
+      <div class="admin-stats" id="admin-stats">
+        <div class="stat-card"><h3 id="stat-songs">0</h3><p>Liedjies</p></div>
+        <div class="stat-card"><h3 id="stat-judges">0</h3><p>Beoordelaars</p></div>
+        <div class="stat-card"><h3 id="stat-scores">0</h3><p>Punte Ingedien</p></div>
+      </div>
+
+      <div class="admin-grid">
+        <!-- Song Management -->
+        <section class="admin-panel">
+          <h2>🎶 Liedjie Bestuur</h2>
+          <form id="song-form" class="admin-form">
+            <input type="text" id="song-title" placeholder="Liedjie Titel" required>
+            <input type="text" id="song-artist" placeholder="Kunstenaar Naam" required>
+            <select id="song-division" required>
+              <option value="top20">Week se Top 20</option>
+              <option value="challenges">Uitdagings</option>
+            </select>
+            <input type="url" id="song-youtube" placeholder="YouTube URL">
+            <input type="url" id="song-suno" placeholder="Suno URL">
+            <input type="url" id="song-facebook" placeholder="Facebook URL">
+            <button type="submit" class="btn btn-gold">Voeg Liedjie By</button>
+          </form>
+          <div class="list-container" id="songs-list"></div>
+        </section>
+
+        <!-- User Management -->
+        <section class="admin-panel">
+          <h2>👤 Beoordelaar Bestuur</h2>
+          <form id="user-form" class="admin-form">
+            <input type="text" id="user-new-name" placeholder="Volle Naam" required>
+            <input type="password" id="user-new-password" placeholder="Wagwoord" required>
+            <select id="user-new-role" required>
+              <option value="judge">Beoordelaar</option>
+              <option value="admin">Admin</option>
+            </select>
+            <button type="submit" class="btn btn-gold">Voeg Gebruiker By</button>
+          </form>
+          <div class="list-container" id="users-list"></div>
+        </section>
+      </div>
+
+      <!-- Leaderboards -->
+      <section class="admin-panel full-width">
+        <h2>🏆 Lewendige Ranglys</h2>
+        <div class="leaderboard-tabs">
+          <button class="lb-btn active" onclick="loadLeaderboard('top20', this)">Week se Top 20</button>
+          <button class="lb-btn" onclick="loadLeaderboard('challenges', this)">Uitdagings</button>
+        </div>
+        <div id="leaderboard-table"></div>
+      </section>
+
+      <!-- Export & Reset -->
+      <section class="admin-panel full-width actions-bar">
+        <button class="btn btn-gold btn-large" onclick="exportToExcel()">📥 Laai Punte Af (.xlsx)</button>
+        <button class="btn btn-danger btn-large" onclick="showResetModal()">⚠️ Wis Weeklikse Data</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <div id="reset-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>⚠️ Bevestig Data Uitwissing</h3>
+      <p>Hierdie sal ALLE punte vir die huidige week uitvee. Beoordelaar rekeninge bly behoue.</p>
+      <input type="password" id="reset-password" placeholder="Tik Admin Herstel Wagwoord">
+      <div class="modal-actions">
+        <button class="btn btn-outline" onclick="hideResetModal()">Kanselleer</button>
+        <button class="btn btn-danger" onclick="confirmReset()">Bevestig Uitwissing</button>
+      </div>
+      <p id="reset-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
