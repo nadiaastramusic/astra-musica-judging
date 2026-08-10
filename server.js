@@ -264,21 +264,31 @@ app.get('/api/export', authenticate, requireAdmin, async (req, res) => {
 
 // ===================== RESET (ADMIN) =====================
 
-/** Clear all scores with password confirmation */
+/** Clear all scores AND songs with password confirmation */
 app.post('/api/clear-scores', authenticate, requireAdmin, async (req, res) => {
   const { confirmPassword } = req.body;
   if (confirmPassword !== process.env.ADMIN_RESET_PASSWORD) {
     return res.status(403).json({ error: 'Verkeerde wagwoord. Data is nie uitgewis nie.' });
   }
   
-  const snap = await db.collection('scores').get();
   const batch = db.batch();
-  snap.docs.forEach(doc => batch.delete(doc.ref));
+  
+  // Delete all scores
+  const scoresSnap = await db.collection('scores').get();
+  scoresSnap.docs.forEach(doc => batch.delete(doc.ref));
+  
+  // Delete all songs
+  const songsSnap = await db.collection('songs').get();
+  songsSnap.docs.forEach(doc => batch.delete(doc.ref));
+  
   await batch.commit();
   
-  res.json({ success: true, deleted: snap.size });
+  res.json({ 
+    success: true, 
+    scoresDeleted: scoresSnap.size,
+    songsDeleted: songsSnap.size
+  });
 });
-
 // ===================== START =====================
 
 const PORT = process.env.PORT || 3000;
