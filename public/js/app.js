@@ -64,19 +64,16 @@ loginForm.addEventListener('submit', async (e) => {
   const name = document.getElementById('login-name').value.trim();
   const password = document.getElementById('login-password').value;
   
-  // Construct synthetic email from name
   const email = `${name.toLowerCase().replace(/\s+/g, '.')}@astra.local`;
   
   try {
     const cred = await auth.signInWithEmailAndPassword(email, password);
     currentToken = await cred.user.getIdToken(true);
     
-    // Fetch user profile from backend
     const me = await api('/me');
     currentUser = me;
     currentRole = me.role;
     
-    // Transition to app
     views.login.classList.remove('active');
     views.login.style.display = 'none';
     views.app.classList.remove('hidden');
@@ -92,7 +89,6 @@ loginForm.addEventListener('submit', async (e) => {
       switchTab('top20');
     }
     
-    // Set up auth state listener for token refresh
     setupTokenRefresh();
     
   } catch (err) {
@@ -149,7 +145,6 @@ async function loadSongsForJudge(division) {
     const songs = await api(`/songs?division=${division}`);
     songsCache = songs;
     
-    // Load this judge's existing scores for these songs
     const scores = await api('/scores');
     scoresCache = scores;
     
@@ -164,7 +159,6 @@ async function loadSongsForJudge(division) {
       songsContainer.appendChild(card);
     });
   } catch (err) {
-    console.error('Load songs error:', err);
     songsContainer.innerHTML = `<div class="error-text">Fout: ${err.message}</div>`;
   }
 }
@@ -173,15 +167,13 @@ function createSongCard(song) {
   const existingScore = scoresCache.find(s => s.songId === song.id);
   const scores = existingScore 
     ? [existingScore.criteria1, existingScore.criteria2, existingScore.criteria3, existingScore.criteria4]
-    : [5, 5, 5, 5]; // Default middle score
+    : [5, 5, 5, 5];
   
   const hasScored = !!existingScore;
-  
   const card = document.createElement('div');
   card.className = 'song-card';
   card.dataset.songId = song.id;
   
-  // Extract YouTube video ID for embed
   let youtubeEmbed = '';
   if (song.youtubeUrl) {
     const videoId = extractYouTubeId(song.youtubeUrl);
@@ -194,7 +186,6 @@ function createSongCard(song) {
     }
   }
   
-  // Prominent banner when already scored
   const scoredBanner = hasScored ? `
     <div style="background: rgba(39,174,96,0.15); border: 1px solid #27ae60; border-radius: 8px; padding: 14px; margin: 16px 20px 0; text-align: center;">
       <div style="color: #51cf66; font-weight: 700; font-size: 1.05rem; margin-bottom: 4px;">✓ Jy het reeds hierdie liedjie beoordeel</div>
@@ -236,10 +227,87 @@ function createSongCard(song) {
     </div>
   `;
   
-  // Initialize percentage display with correct color
   updatePercentage(song.id);
-  
   return card;
+}
+
+function createCriterionHTML(index, label, value) {
+  return `
+    <div class="criterion">
+      <div class="criterion-label">
+        <span>${label}</span>
+        <span>/ 10</span>
+      </div>
+      <div class="score-control">
+        <button class="btn btn-minus" onclick="adjustScore(this, -1, ${index})">−</button>
+        <div class="score-display" data-criterion="${index}" data-value="${value}">${value}</div>
+        <button class="btn btn-plus" onclick="adjustScore(this, 1, ${index})">+</button>
+      </div>
+    </div>
+  `;
+}
+
+function adjustScore(btn, delta, criterionIndex) {
+  const card = btn.closest('.song-card');
+  const display = card.querySelector(`.score-display[data-criterion="${criterionIndex}"]`);
+  let val = parseInt(display.dataset.value) + delta;
+  val = Math.max(0, Math.min(10, val));
+  display.dataset.value = val;
+  display.textContent = val;
+  updatePercentage(card.dataset.songId);
+  
+  const savedBadge = card.querySelector('.saved-badge');
+  if (savedBadge) savedBadge.classList.add('hidden');
+}
+
+function updatePercentage(songId) {
+  const card = document.querySelector(`.song-card[data-song-id="${songId}"]`);
+  if (!card) return;
+  
+  const displays = card.querySelectorAll('.score-display');
+  let total = 0;
+  displays.forEach(d => total += parseInt(d.dataset.value));
+  const percentage = Math.round((total / 40) * 100);
+  
+  const pctEl = document.getElementById(`pct-${songId}`);
+  if (pctEl) {
+    pctEl.textContent = `${percentage}%`;
+    if (percentage >= 80) pctEl.style.color = '#51cf66';
+    else if (percentage >= 60) pctEl.style.color = '#D4AF37';
+    else pctEl.style.color = '#ff6b6b';
+  }
+}
+
+async function submitScore(songId) {
+  const card = document.querySelector(`.song-card[data-song-id="${songId}"]`);
+  const displays = card.querySelectorAll('.score-display');
+  
+  const payload = {
+    songId,
+    criteria1: parseInt(displays[0].dataset.value),
+    criteria2: parseInt(displays[1].dataset.value),
+    criteria3: parseInt(displays[2].dataset.value),
+    criteria4: parseInt(displays[3].dataset.value)
+  };
+  
+  try {
+    const btn = card.querySelector('.submit-btn');
+    btn.textContent = 'Stoor...';
+    btn.disabled = true;
+    
+    await api('/scores', { method: 'POST', body: payload });
+    
+    btn.textContent = '✓ Werk My Punt By';
+    btn.disabled = false;
+    document.getElementById(`saved-${songId}`).classList.remove('hidden');
+    
+    scoresCache = await api('/scores');
+  } catch (err) {
+    alert('Fout: ' + err.message);
+    const btn = card.querySelector('.submit-btn');
+    btn.disabled = false;
+    btn.textContent = 'Dien Punt In';
+  }
 }
 
 // ================= ADMIN PANEL =================
@@ -248,7 +316,6 @@ async function loadAdminData() {
   if (currentRole !== 'admin') return;
   
   try {
-    // Load stats
     const [songs, users, scores] = await Promise.all([
       api('/songs'),
       api('/users'),
@@ -310,7 +377,6 @@ function renderUsersList(users) {
   `).join('');
 }
 
-// Add Song
 document.getElementById('song-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
@@ -330,7 +396,6 @@ document.getElementById('song-form').addEventListener('submit', async (e) => {
   }
 });
 
-// Add User
 document.getElementById('user-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
@@ -352,7 +417,6 @@ async function deleteSong(id) {
   try {
     await api(`/songs/${id}`, { method: 'DELETE' });
     loadAdminData();
-    // Also refresh judge view if visible
     if (!document.getElementById('judge-view').classList.contains('hidden')) {
       loadSongsForJudge(currentTab);
     }
@@ -435,7 +499,6 @@ async function exportToExcel() {
       return;
     }
     
-    // Build leaderboard summary from rows
     const songMap = {};
     rows.forEach(r => {
       const key = `${r.Song}|${r.Artist}|${r.Division}`;
@@ -448,7 +511,7 @@ async function exportToExcel() {
     });
     
     const leaderboard = Object.values(songMap).map(s => ({
-      Rang: 0, // filled after sort
+      Rang: 0,
       Liedjie: s.Song,
       Kunstenaar: s.Artist,
       Afdeling: s.Division,
@@ -458,18 +521,12 @@ async function exportToExcel() {
     
     leaderboard.forEach((row, i) => row.Rang = i + 1);
     
-    // Create workbook
     const wb = XLSX.utils.book_new();
-    
-    // Sheet 1: Leaderboard
     const ws1 = XLSX.utils.json_to_sheet(leaderboard);
     XLSX.utils.book_append_sheet(wb, ws1, 'Ranglys');
-    
-    // Sheet 2: Full Breakdown
     const ws2 = XLSX.utils.json_to_sheet(rows);
     XLSX.utils.book_append_sheet(wb, ws2, 'Volledige Ontleding');
     
-    // Download
     const date = new Date().toISOString().split('T')[0];
     XLSX.writeFile(wb, `AstraMusica_Punte_${date}.xlsx`);
     
@@ -528,7 +585,6 @@ function escapeHtml(text) {
 
 // ================= INIT =================
 
-// Check auth state on load
 auth.onAuthStateChanged(async (user) => {
   if (user) {
     try {
@@ -553,7 +609,6 @@ auth.onAuthStateChanged(async (user) => {
       }
       setupTokenRefresh();
     } catch (err) {
-      // Token invalid or user deleted, force logout
       await auth.signOut();
     }
   }
