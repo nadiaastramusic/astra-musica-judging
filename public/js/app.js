@@ -164,6 +164,7 @@ async function loadSongsForJudge(division) {
       songsContainer.appendChild(card);
     });
   } catch (err) {
+    console.error('Load songs error:', err);
     songsContainer.innerHTML = `<div class="error-text">Fout: ${err.message}</div>`;
   }
 }
@@ -173,6 +174,8 @@ function createSongCard(song) {
   const scores = existingScore 
     ? [existingScore.criteria1, existingScore.criteria2, existingScore.criteria3, existingScore.criteria4]
     : [5, 5, 5, 5]; // Default middle score
+  
+  const hasScored = !!existingScore;
   
   const card = document.createElement('div');
   card.className = 'song-card';
@@ -191,6 +194,15 @@ function createSongCard(song) {
     }
   }
   
+  // Prominent banner when already scored
+  const scoredBanner = hasScored ? `
+    <div style="background: rgba(39,174,96,0.15); border: 1px solid #27ae60; border-radius: 8px; padding: 14px; margin: 16px 20px 0; text-align: center;">
+      <div style="color: #51cf66; font-weight: 700; font-size: 1.05rem; margin-bottom: 4px;">✓ Jy het reeds hierdie liedjie beoordeel</div>
+      <div style="color: #b8d4c8; font-size: 0.95rem;">Jou vorige punt: <strong style="color: #D4AF37;">${existingScore.total}/40</strong> (<strong style="color: #D4AF37;">${existingScore.percentage}%</strong>)</div>
+      <div style="color: #b8d4c8; font-size: 0.85rem; margin-top: 6px;">Gebruik die +/- knoppies hieronder om jou punt te verander, en klik dan "Werk Punt By".</div>
+    </div>
+  ` : '';
+  
   card.innerHTML = `
     <div class="song-header">
       <div class="song-title">${escapeHtml(song.title)}</div>
@@ -204,6 +216,7 @@ function createSongCard(song) {
     </div>
     
     ${youtubeEmbed}
+    ${scoredBanner}
     
     <div class="scoring-section">
       ${createCriterionHTML(0, 'Lirieke & Konsep', scores[0])}
@@ -212,103 +225,21 @@ function createSongCard(song) {
       ${createCriterionHTML(3, 'Algehele Indruk & Genre-Passendheid', scores[3])}
       
       <div class="percentage-bar">
-        <div class="percentage-value" id="pct-${song.id}">50%</div>
+        <div class="percentage-value" id="pct-${song.id}">${Math.round((scores.reduce((a,b)=>a+b,0)/40)*100)}%</div>
         <div class="percentage-label">Totale Persentasie</div>
       </div>
       
       <button class="btn btn-gold submit-btn" onclick="submitScore('${song.id}')">
-        ${existingScore ? '✓ Werk Punt By' : 'Dien Punt In'}
+        ${hasScored ? '✓ Werk My Punt By' : 'Dien Punt In'}
       </button>
       <div class="saved-badge hidden" id="saved-${song.id}">Punt gestoor!</div>
     </div>
   `;
   
-  // Initialize percentage display
+  // Initialize percentage display with correct color
   updatePercentage(song.id);
   
   return card;
-}
-
-function createCriterionHTML(index, label, value) {
-  return `
-    <div class="criterion">
-      <div class="criterion-label">
-        <span>${label}</span>
-        <span>/ 10</span>
-      </div>
-      <div class="score-control">
-        <button class="btn btn-minus" onclick="adjustScore(this, -1, ${index})">−</button>
-        <div class="score-display" data-criterion="${index}" data-value="${value}">${value}</div>
-        <button class="btn btn-plus" onclick="adjustScore(this, 1, ${index})">+</button>
-      </div>
-    </div>
-  `;
-}
-
-function adjustScore(btn, delta, criterionIndex) {
-  const card = btn.closest('.song-card');
-  const display = card.querySelector(`.score-display[data-criterion="${criterionIndex}"]`);
-  let val = parseInt(display.dataset.value) + delta;
-  val = Math.max(0, Math.min(10, val)); // Clamp 0-10
-  display.dataset.value = val;
-  display.textContent = val;
-  updatePercentage(card.dataset.songId);
-  
-  // Hide saved badge when score changes
-  const savedBadge = card.querySelector('.saved-badge');
-  if (savedBadge) savedBadge.classList.add('hidden');
-}
-
-function updatePercentage(songId) {
-  const card = document.querySelector(`.song-card[data-song-id="${songId}"]`);
-  if (!card) return;
-  
-  const displays = card.querySelectorAll('.score-display');
-  let total = 0;
-  displays.forEach(d => total += parseInt(d.dataset.value));
-  const percentage = Math.round((total / 40) * 100);
-  
-  const pctEl = document.getElementById(`pct-${songId}`);
-  if (pctEl) {
-    pctEl.textContent = `${percentage}%`;
-    // Color code based on score
-    if (percentage >= 80) pctEl.style.color = '#51cf66';
-    else if (percentage >= 60) pctEl.style.color = '#D4AF37';
-    else pctEl.style.color = '#ff6b6b';
-  }
-}
-
-async function submitScore(songId) {
-  const card = document.querySelector(`.song-card[data-song-id="${songId}"]`);
-  const displays = card.querySelectorAll('.score-display');
-  
-  const payload = {
-    songId,
-    criteria1: parseInt(displays[0].dataset.value),
-    criteria2: parseInt(displays[1].dataset.value),
-    criteria3: parseInt(displays[2].dataset.value),
-    criteria4: parseInt(displays[3].dataset.value)
-  };
-  
-  try {
-    const btn = card.querySelector('.submit-btn');
-    btn.textContent = 'Stoor...';
-    btn.disabled = true;
-    
-    await api('/scores', { method: 'POST', body: payload });
-    
-    btn.textContent = '✓ Werk Punt By';
-    btn.disabled = false;
-    document.getElementById(`saved-${songId}`).classList.remove('hidden');
-    
-    // Refresh scores cache
-    scoresCache = await api('/scores');
-  } catch (err) {
-    alert('Fout: ' + err.message);
-    const btn = card.querySelector('.submit-btn');
-    btn.disabled = false;
-    btn.textContent = 'Dien Punt In';
-  }
 }
 
 // ================= ADMIN PANEL =================
